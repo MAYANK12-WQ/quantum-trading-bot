@@ -30,6 +30,7 @@ set /p choice="Enter 1, 2, or 3: "
 
 if "%choice%"=="1" (
     echo Starting bot...
+    set PYTHONIOENCODING=utf-8
     python bot.py
 )
 if "%choice%"=="2" (
@@ -38,6 +39,7 @@ if "%choice%"=="2" (
 )
 if "%choice%"=="3" (
     echo Starting bot in background...
+    set PYTHONIOENCODING=utf-8
     start "Trading Bot" python bot.py
     timeout /t 3 /nobreak > nul
     echo Opening dashboard...
