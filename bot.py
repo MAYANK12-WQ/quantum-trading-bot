@@ -22,6 +22,7 @@ import signals
 import ai_brain
 import paper_trading
 import telegram_alerts
+import signal_logger
 from risk_manager import RiskManager
 from config import SYMBOLS, PAPER_TRADING, BOT_CYCLE_MINUTES
 
@@ -47,6 +48,8 @@ def run_cycle():
         for trade in closed_trades:
             mode = "PAPER" if PAPER_TRADING else "LIVE"
             telegram_alerts.trade_closed(trade, mode)
+            # Log stop-loss failures for pattern analysis
+            signal_logger.log_failure(trade, current_prices)
             pnl_emoji = "✅" if trade["pnl_inr"] > 0 else "❌"
             print(
                 f"[bot] {pnl_emoji} Position closed: {trade['symbol']} "
@@ -87,6 +90,10 @@ def run_cycle():
             f"[bot] AI decision: {decision['action']} "
             f"({decision['confidence']}%) — {decision['reason']}"
         )
+
+        # ── LOG EVERY SIGNAL (win, loss, or hold) ─────────
+        trade_placed = decision["action"] != "HOLD"
+        signal_logger.log_signal(market_data, decision, portfolio, trade_placed)
 
         if decision["action"] == "HOLD":
             continue

@@ -8,6 +8,7 @@ import json
 import os
 import streamlit as st
 import pandas as pd
+import signal_logger
 import plotly.graph_objects as go
 from datetime import datetime
 import paper_trading
@@ -193,3 +194,34 @@ if trades:
                 st.info(f"📊 Need {20 - total} more trades to evaluate system (have {total}/20)")
             else:
                 st.warning("⚠️ System not yet ready for live trading. Keep paper trading.")
+
+st.divider()
+
+# ── Failure Analysis (CARL-style learning panel) ──────────
+st.subheader("🧠 Failure Analysis — What the Bot is Learning")
+
+sig_count  = signal_logger.get_signal_count()
+fail_count = signal_logger.get_failure_count()
+
+col_a, col_b = st.columns(2)
+col_a.metric("Signals Logged", sig_count, help="Every cycle logged for pattern analysis")
+col_b.metric("Stop-Loss Hits", fail_count, help="Trades that failed — mined for patterns")
+
+if fail_count > 0:
+    analysis = signal_logger.analyse_failures()
+    st.error(f"**Pattern Insight:** {analysis['insight']}")
+
+    fc1, fc2, fc3, fc4 = st.columns(4)
+    fc1.metric("Avg RSI at Failure",        analysis["avg_rsi_at_failure"])
+    fc2.metric("Avg Volume at Failure",     f"{analysis['avg_volume_at_failure']}x")
+    fc3.metric("Avg Confidence at Failure", f"{analysis['avg_confidence_at_failure']}%")
+    fc4.metric("Failures in Downtrend",     analysis["failures_in_downtrend"])
+
+    if analysis.get("failure_reasons"):
+        st.markdown("**Last 5 failure reasons:**")
+        for r in analysis["failure_reasons"]:
+            st.markdown(f"- {r}")
+elif sig_count > 0:
+    st.success(f"✅ {sig_count} signals logged, 0 stop-loss hits so far. System learning...")
+else:
+    st.info("Bot hasn't run a cycle yet. Start bot.py to begin data collection.")
