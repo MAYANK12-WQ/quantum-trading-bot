@@ -1,0 +1,9 @@
+groq>=0.4.0
+requests>=2.31.0
+pandas>=2.0.0
+pandas-ta>=0.3.14b
+python-telegram-bot>=20.0
+python-dotenv>=1.0.0
+streamlit>=1.28.0
+plotly>=5.18.0
+schedule>=1.2.0

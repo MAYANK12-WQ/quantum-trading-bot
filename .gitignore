@@ -1,0 +1,10 @@
+.env
+data/trades.json
+data/paper_balance.json
+data/performance.json
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+venv/
+.venv/
