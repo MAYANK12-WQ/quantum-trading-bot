@@ -20,14 +20,17 @@ from datetime import datetime
 
 import signals
 import ai_brain
+import agent_swarm
 import paper_trading
 import telegram_alerts
 import signal_logger
 import institutional_signals
+from data_guardian import DataGuardian
 from risk_manager import RiskManager
 from config import SYMBOLS, PAPER_TRADING, BOT_CYCLE_MINUTES
 
-risk = RiskManager()
+risk     = RiskManager()
+guardian = DataGuardian()
 
 
 def run_cycle():
@@ -102,10 +105,10 @@ def run_cycle():
             }, portfolio, False)
             continue
 
-        # Ask Groq AI (includes composite score context)
-        decision = ai_brain.analyse(market_data, portfolio, inst)
+        # ── Run 4-agent swarm debate ──────────────────────
+        decision = agent_swarm.run_swarm(market_data, portfolio, inst)
         print(
-            f"[bot] AI decision: {decision['action']} "
+            f"[bot] SWARM decision: {decision['action']} "
             f"({decision['confidence']}%) — {decision['reason']}"
         )
 
@@ -180,12 +183,15 @@ def run_cycle():
     win_rate  = (wins / total * 100) if total > 0 else 0
 
     print(
-        f"[bot] Balance: ₹{portfolio['balance']:.2f} | "
+        f"[bot] Balance: {portfolio['balance']:.2f} INR | "
         f"Today: {portfolio['daily_pnl_pct']:+.1f}% | "
         f"Total: {portfolio['total_pnl_pct']:+.1f}% | "
         f"Win rate: {win_rate:.0f}% ({wins}/{total})"
     )
     print(f"[bot] Cycle complete. Next run in {BOT_CYCLE_MINUTES} minutes.\n")
+
+    # Trigger daily backup if we crossed midnight
+    guardian.on_cycle_complete()
 
 
 def send_daily_summary():
@@ -200,20 +206,35 @@ def send_daily_summary():
 
 
 if __name__ == "__main__":
+    import signal as _signal
+
     mode    = "PAPER" if PAPER_TRADING else "LIVE"
     state   = paper_trading.load_state()
     balance = state["balance"]
 
     print(f"""
-╔══════════════════════════════════════════╗
-║        🤖 AI Trading Bot Starting        ║
-╠══════════════════════════════════════════╣
-║  Mode:    {mode:<31}║
-║  Balance: ₹{balance:<30.2f}║
-║  Pairs:   BTC/USDT, ETH/USDT            ║
-║  Cycle:   Every {BOT_CYCLE_MINUTES} minutes                  ║
-╚══════════════════════════════════════════╝
++==========================================+
+|      AI Trading Bot + Agent Swarm        |
++==========================================+
+|  Mode   : {mode:<31}|
+|  Balance: {balance:<31.2f}|
+|  Pairs  : BTC/USDT, ETH/USDT            |
+|  Cycle  : Every {BOT_CYCLE_MINUTES} minutes                  |
+|  Agents : Technical+Macro+Sentiment      |
+|           +Orchestrator (4-agent swarm)  |
++==========================================+
 """)
+
+    # Data guardian: log session start + show resume report
+    guardian.session_start()
+
+    # Graceful shutdown: save session log on Ctrl+C
+    def _shutdown(sig, frame):
+        print("\n[bot] Shutting down gracefully...")
+        guardian.session_end()
+        import sys; sys.exit(0)
+
+    _signal.signal(_signal.SIGINT, _shutdown)
 
     telegram_alerts.bot_started(mode, balance)
 

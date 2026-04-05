@@ -5,6 +5,7 @@ load_dotenv()
 
 # ── API Keys ──────────────────────────────────────────────
 GROQ_API_KEY        = os.getenv("GROQ_API_KEY", "")
+GEMINI_API_KEY      = os.getenv("GEMINI_API_KEY", "")
 COINDCX_API_KEY     = os.getenv("COINDCX_API_KEY", "")
 COINDCX_SECRET_KEY  = os.getenv("COINDCX_SECRET_KEY", "")
 TELEGRAM_BOT_TOKEN  = os.getenv("TELEGRAM_BOT_TOKEN", "")
@@ -30,8 +31,9 @@ STOP_LOSS_PCT       = 0.05      # 5% stop loss per trade
 TAKE_PROFIT_PCT     = 0.10      # 10% take profit per trade (2:1 ratio)
 MIN_CONFIDENCE      = 65        # Groq must be >= 65% confident to trade
 
-# ── AI Model ──────────────────────────────────────────────
+# ── AI Models ─────────────────────────────────────────────
 GROQ_MODEL          = "llama-3.3-70b-versatile"
+GEMINI_MODEL        = "gemini-1.5-flash"          # free tier: 15 RPM, 1500 RPD
 
 # ── Data Paths ────────────────────────────────────────────
 DATA_DIR            = os.path.join(os.path.dirname(__file__), "data")
