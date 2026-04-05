@@ -10,12 +10,15 @@ from groq import Groq
 from config import GROQ_API_KEY, GROQ_MODEL, MIN_CONFIDENCE
 
 
-SYSTEM_PROMPT = """You are an expert crypto trading analyst with 15 years of experience.
-You analyse technical indicators and make precise, disciplined trading decisions.
+SYSTEM_PROMPT = """You are an expert crypto trading analyst with 15 years of institutional experience.
+You combine technical indicators with macro and on-chain context for high-conviction decisions.
 
-Your rules:
+YOUR RULES:
 - Only recommend BUY or SELL when confidence is 65% or above
 - Default to HOLD when signals are mixed or unclear
+- An institutional composite score >= 8/10 is a STRONG green light — be more aggressive
+- An institutional composite score 6-7/10 is moderate — be selective, only clearest setups
+- TECHNICAL signals (RSI/MACD/BB/Volume/Trend) are your final confirmation layer
 - RSI < 30 = oversold = potential BUY signal
 - RSI > 70 = overbought = potential SELL signal
 - MACD histogram turning positive = bullish momentum
@@ -25,13 +28,15 @@ Your rules:
 - Volume ratio > 2x = strong confirmation of move
 - Always trade WITH the trend (EMA50 vs EMA200)
 - Asymmetric risk: only take trades where reward is at least 2x risk
+- When macro is BEARISH or funding rate is EXTREME, tighten stop-losses
 
 Respond ONLY with valid JSON. No extra text. No markdown."""
 
 
-def analyse(market_data: dict, portfolio: dict) -> dict:
+def analyse(market_data: dict, portfolio: dict, institutional: dict | None = None) -> dict:
     """
     Ask Groq to analyse market data and return a trading decision.
+    Optionally includes institutional composite score context.
 
     Returns dict with keys:
         action       : "BUY" | "SELL" | "HOLD"
@@ -45,6 +50,21 @@ def analyse(market_data: dict, portfolio: dict) -> dict:
         return _hold("No API key configured")
 
     client = Groq(api_key=GROQ_API_KEY)
+
+    # Build institutional context block if available
+    if institutional:
+        sigs = institutional.get("signals", {})
+        inst_block = f"""
+INSTITUTIONAL SIGNALS (composite {institutional['composite_score']}/10 — {institutional['verdict']}):
+- Funding Rate:    {sigs.get('funding', {}).get('interpretation', 'N/A')}
+- Fear & Greed:    {sigs.get('fear_greed', {}).get('interpretation', 'N/A')}
+- BTC Dominance:   {sigs.get('dominance', {}).get('interpretation', 'N/A')}
+- Macro (DXY/VIX): {sigs.get('macro', {}).get('interpretation', 'N/A')}
+- Options MaxPain: {sigs.get('options', {}).get('interpretation', 'N/A')}
+- Score Breakdown: {institutional.get('breakdown', 'N/A')}
+"""
+    else:
+        inst_block = "\nINSTITUTIONAL SIGNALS: Not available this cycle.\n"
 
     user_prompt = f"""Analyse this crypto market data and give me a trading decision.
 
@@ -63,17 +83,20 @@ TECHNICAL INDICATORS:
 - 1h Change:         {market_data['change_1h']}%
 - 24h Change:        {market_data['change_24h']}%
 - Trend:             {market_data['trend']}
-
+{inst_block}
 PORTFOLIO:
-- Available Balance: ₹{portfolio['balance']:.2f}
+- Available Balance: {portfolio['balance']:.2f} INR
 - Open Positions:    {portfolio['open_positions']}
 - Today's P&L:       {portfolio['daily_pnl_pct']:.2f}%
+
+The institutional gate has already approved this trade opportunity (score >= 6/10).
+Your job is to find the optimal entry point using technicals.
 
 Respond with ONLY this JSON:
 {{
   "action": "BUY" or "SELL" or "HOLD",
   "confidence": <integer 0-100>,
-  "reason": "<one sentence explanation>",
+  "reason": "<one sentence explanation referencing both technicals and macro context>",
   "stop_loss_pct": <float, e.g. 0.05>,
   "take_profit_pct": <float, e.g. 0.10>
 }}"""

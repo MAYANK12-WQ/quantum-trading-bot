@@ -23,6 +23,7 @@ import ai_brain
 import paper_trading
 import telegram_alerts
 import signal_logger
+import institutional_signals
 from risk_manager import RiskManager
 from config import SYMBOLS, PAPER_TRADING, BOT_CYCLE_MINUTES
 
@@ -84,8 +85,25 @@ def run_cycle():
             print(f"[bot] Risk gate blocked: {reason}")
             break
 
-        # Ask Groq AI
-        decision = ai_brain.analyse(market_data, portfolio)
+        # ── Institutional signal gate ─────────────────────
+        inst = institutional_signals.get_composite_score(symbol)
+        print(
+            f"[bot] {symbol}: Institutional score {inst['composite_score']}/10 — "
+            f"{inst['verdict']} | {inst['breakdown']}"
+        )
+        if not inst["should_trade"]:
+            print(f"[bot] {symbol}: Institutional gate blocked — score {inst['composite_score']}/10 < 6. Skipping.")
+            signal_logger.log_signal(market_data, {
+                "action": "HOLD",
+                "confidence": 0,
+                "reason": f"Institutional score {inst['composite_score']}/10 below minimum 6 — {inst['verdict']}",
+                "stop_loss_pct": 0.05,
+                "take_profit_pct": 0.10,
+            }, portfolio, False)
+            continue
+
+        # Ask Groq AI (includes composite score context)
+        decision = ai_brain.analyse(market_data, portfolio, inst)
         print(
             f"[bot] AI decision: {decision['action']} "
             f"({decision['confidence']}%) — {decision['reason']}"

@@ -12,6 +12,7 @@ import signal_logger
 import plotly.graph_objects as go
 from datetime import datetime
 import paper_trading
+import institutional_signals
 from config import PAPER_TRADING, STARTING_BALANCE
 
 st.set_page_config(
@@ -194,6 +195,108 @@ if trades:
                 st.info(f"📊 Need {20 - total} more trades to evaluate system (have {total}/20)")
             else:
                 st.warning("⚠️ System not yet ready for live trading. Keep paper trading.")
+
+st.divider()
+
+# ── Institutional Signals Panel ───────────────────────────
+st.subheader("🏦 Institutional Signal Layer — Live Composite Score")
+
+with st.spinner("Fetching live institutional signals..."):
+    try:
+        inst = institutional_signals.get_composite_score("BTCUSDT")
+        comp_score = inst["composite_score"]
+        verdict    = inst["verdict"]
+        sigs       = inst["signals"]
+
+        # Score gauge using a horizontal progress bar + color
+        score_pct = comp_score / 10
+        if comp_score >= 8:
+            bar_color = "green"
+        elif comp_score >= 6:
+            bar_color = "orange"
+        else:
+            bar_color = "red"
+
+        st.markdown(
+            f"<h2 style='text-align:center; color:{bar_color};'>"
+            f"Composite Score: {comp_score}/10 &nbsp;|&nbsp; {verdict}"
+            f"</h2>",
+            unsafe_allow_html=True,
+        )
+        st.progress(score_pct)
+
+        # Five signal cards
+        ic1, ic2, ic3, ic4, ic5 = st.columns(5)
+
+        def sig_color(signal_str):
+            s = signal_str.upper()
+            if any(x in s for x in ["BULL", "BUY", "NEUTRAL", "ETH_ROTATION", "ALT_SEASON"]):
+                return "normal"
+            return "inverse"
+
+        ic1.metric(
+            "Funding Rate",
+            sigs["funding"]["signal"],
+            f"{sigs['funding']['funding_rate']:+.4f}%/8h",
+            delta_color=sig_color(sigs["funding"]["signal"]),
+        )
+        ic2.metric(
+            "Fear & Greed",
+            f"{sigs['fear_greed']['score_value']}/100",
+            sigs["fear_greed"]["signal"],
+            delta_color=sig_color(sigs["fear_greed"]["signal"]),
+        )
+        ic3.metric(
+            "BTC Dominance",
+            f"{sigs['dominance']['btc_dominance']}%",
+            sigs["dominance"]["phase"],
+        )
+        ic4.metric(
+            "Macro (DXY/VIX)",
+            sigs["macro"]["signal"],
+            f"VIX {sigs['macro']['vix']} | DXY RSI {sigs['macro']['dxy_rsi']}",
+            delta_color=sig_color(sigs["macro"]["signal"]),
+        )
+        ic5.metric(
+            "Options Max Pain",
+            sigs["options"]["signal"],
+            f"{sigs['options'].get('distance_pct', 0):+.1f}% from max pain",
+            delta_color=sig_color(sigs["options"]["signal"]),
+        )
+
+        # Score breakdown bar chart
+        breakdown_labels = ["Funding", "Fear&Greed", "BTC.D", "Macro", "Options"]
+        breakdown_scores = [
+            sigs["funding"]["score"],
+            sigs["fear_greed"]["score"],
+            sigs["dominance"]["score"],
+            sigs["macro"]["score"],
+            sigs["options"]["score"],
+        ]
+        colors = ["#00ff88" if s == 2 else "#ffaa00" if s == 1 else "#ff4444" for s in breakdown_scores]
+
+        fig_inst = go.Figure(go.Bar(
+            x=breakdown_labels,
+            y=breakdown_scores,
+            marker_color=colors,
+            text=[f"{s}/2" for s in breakdown_scores],
+            textposition="outside",
+        ))
+        fig_inst.update_layout(
+            title="Signal Breakdown (each max 2 points)",
+            yaxis=dict(range=[0, 2.5], dtick=1),
+            template="plotly_dark",
+            height=280,
+        )
+        st.plotly_chart(fig_inst, use_container_width=True)
+
+        if comp_score >= 6:
+            st.success(f"✅ Institutional gate OPEN — bot will consider trades this cycle")
+        else:
+            st.error(f"🚫 Institutional gate CLOSED — bot will skip all trades this cycle (score {comp_score}/10 < 6)")
+
+    except Exception as e:
+        st.warning(f"Could not fetch institutional signals: {e}")
 
 st.divider()
 
